@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PoolPilot — Liquidity-Risk Co-Pilot for Solana Pools</title>
+<style>
+  :root { --bg:#0b0f14; --panel:#131a22; --line:#233041; --txt:#dbe4ee; --dim:#8fa3b8; --acc:#7ee787; --warn:#f0b429; --bad:#f47067; --blue:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:18px 22px 10px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:12px; align-items:baseline; }
+  h1 { font-size:22px; margin:0; } h1 .helm { color:var(--blue); }
+  .sub { color:var(--dim); }
+  .badge { padding:2px 9px; border-radius:20px; font-size:12px; border:1px solid var(--line); }
+  .badge.live { color:var(--acc); border-color:var(--acc); }
+  .badge.sample { color:var(--warn); border-color:var(--warn); }
+  .badge.shock { color:var(--bad); border-color:var(--bad); }
+  .badge.paper { color:var(--blue); border-color:var(--blue); }
+  .attribution { margin-left:auto; color:var(--dim); font-size:13px; }
+  .attribution b { color:var(--txt); }
+  .bar { padding:10px 22px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; border-bottom:1px solid var(--line); }
+  button { background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:7px 13px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--acc); }
+  button:disabled { opacity:.5; cursor:wait; }
+  main { display:grid; grid-template-columns: 1fr 430px; gap:0; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section { padding:14px 22px; }
+  h2 { font-size:15px; margin:6px 0 10px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:right; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
+  tr.pool { cursor:pointer; } tr.pool:hover td { background:#182230; }
+  tr.sel td { background:#1a2a1e; }
+  .risk { font-weight:700; }
+  .band { font-size:11px; padding:1px 7px; border-radius:10px; border:1px solid var(--line); }
+  .b-LOW { color:var(--acc); border-color:var(--acc); } .b-MODERATE { color:var(--blue); border-color:var(--blue); }
+  .b-HIGH { color:var(--warn); border-color:var(--warn); } .b-EXTREME { color:var(--bad); border-color:var(--bad); }
+  aside { border-left:1px solid var(--line); padding:14px 18px; min-height:60vh; }
+  .factor { margin:8px 0; }
+  .factor .lbl { display:flex; justify-content:space-between; font-size:13px; }
+  .meter { height:7px; background:#1d2733; border-radius:4px; overflow:hidden; margin:3px 0; }
+  .meter i { display:block; height:100%; background:var(--bad); }
+  .ev { color:var(--dim); font-size:12px; }
+  .alert { border:1px solid var(--line); border-left:4px solid var(--warn); border-radius:6px; padding:8px 10px; margin:8px 0; background:var(--panel); font-size:13px; }
+  .alert.high { border-left-color:var(--bad); } .alert.info { border-left-color:var(--blue); }
+  .alert .t { font-weight:700; } .alert time { color:var(--dim); font-size:12px; }
+  .dec { border:1px solid var(--line); border-left:4px solid var(--blue); border-radius:6px; padding:8px 10px; margin:8px 0; background:var(--panel); font-size:13px; }
+  .dec.EXIT { border-left-color:var(--bad); } .dec.REDUCE { border-left-color:var(--warn); } .dec.OPEN { border-left-color:var(--acc); }
+  .dec .t { font-weight:700; } .dec time { color:var(--dim); font-size:12px; }
+  .chip { display:inline-block; border:1px solid var(--line); border-radius:14px; padding:2px 10px; margin:0 6px 6px 0; font-size:12px; }
+  .cards { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 14px; min-width:130px; }
+  .card .k { color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+  .card .v { font-size:19px; font-weight:700; }
+  .logline { font-size:12.5px; color:var(--dim); border-bottom:1px dashed var(--line); padding:5px 0; }
+  .logline b { color:var(--txt); }
+  .pos { color:var(--acc); } .neg { color:var(--bad); }
+  .held { color:var(--blue); font-size:11px; border:1px solid var(--blue); border-radius:9px; padding:0 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="helm">🧭</span> PoolPilot</h1>
+  <span class="sub">Liquidity-risk co-pilot for Solana pools — watches risk, flies a paper book, exits before the rug</span>
+  <span id="modeBadge" class="badge">…</span>
+  <span class="badge paper">PAPER TRADING — SIMULATED FUNDS, NO WALLET, NO REAL TRANSACTIONS</span>
+  <span id="shockBadge" class="badge shock" style="display:none">SIMULATED SHOCK DATA</span>
+  <span class="attribution">Data by <b>CoinGecko API</b></span>
+</header>
+<div class="bar">
+  <button id="btnLive">↻ Run cycle (live API)</button>
+  <button id="btnSample">Run cycle (sample data)</button>
+  <button id="btnShock">⚠ Simulate liquidity shock</button>
+  <span class="sub" id="scanInfo">loading…</span>
+</div>
+<main>
+  <div>
+    <section>
+      <h2>Paper portfolio — simulated $10,000 book</h2>
+      <div class="cards" id="pfCards"></div>
+      <table>
+        <thead><tr><th>Pool</th><th>Opened</th><th>Entry $</th><th>Last $</th><th>Held</th><th>Value</th><th>Unreal. P&amp;L</th><th>Realised</th><th>Risk (entry → now)</th></tr></thead>
+        <tbody id="posRows"><tr><td colspan="9">No positions yet — run a cycle.</td></tr></tbody>
+      </table>
+      <div id="closedList" style="margin-top:8px"></div>
+    </section>
+    <section>
+      <h2>Pool risk table — Solana pools, safest first (risk 0–100, higher = riskier)</h2>
+      <table>
+        <thead><tr><th>#</th><th>Pool</th><th>Price</th><th>Reserve</th><th>Vol 24h</th><th>Turnover</th><th>Age</th><th>Risk</th><th></th></tr></thead>
+        <tbody id="poolRows"><tr><td colspan="9">Scanning…</td></tr></tbody>
+      </table>
+    </section>
+    <section>
+      <h2>Safest-8 watchlist</h2>
+      <div id="watchlist"></div>
+      <h2 style="margin-top:18px">Decision log — HOLD / REDUCE / EXIT with evidence</h2>
+      <div id="decisions"><span class="sub">No decisions yet.</span></div>
+      <h2 style="margin-top:18px">Alert log — risk deterioration</h2>
+      <div id="alerts"><span class="sub">No alerts yet.</span></div>
+      <h2 style="margin-top:18px">Agent cycle log</h2>
+      <div id="agentlog"></div>
+    </section>
+  </div>
+  <aside>
+    <h2>Pool risk detail — every point explained</h2>
+    <div id="detail"><span class="sub">Select a pool from the risk table.</span></div>
+  </aside>
+</main>
+<footer style="padding:12px 22px;border-top:1px solid var(--line)" class="sub">
+  PoolPilot is an autonomous risk agent built for the Superteam × CoinGecko “Long Tail” hackathon (AI agents track).
+  The portfolio is <b>paper trading</b>: simulated bookkeeping only — no wallet, no keys, no real funds, no on-chain transactions.
+  Risk scores are transparent: every point is traceable to a factor and a CoinGecko metric.
+</footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const money = (v) => v === null || v === undefined ? 'n/a' : '$' + Math.round(v).toLocaleString('en-US');
+const price = (v) => v === null || v === undefined ? 'n/a' : '$' + (v < 0.01 ? v.toPrecision(3) : v.toFixed(4));
+const pnl = (v) => `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : '−'}$${Math.abs(v).toFixed(2)}</span>`;
+let selected = null, heldPools = new Set();
+
+async function refresh() {
+  const [status, pools, pf, dec, alerts, log] = await Promise.all([
+    fetch('/api/status').then(r => r.json()),
+    fetch('/api/pools').then(r => r.json()),
+    fetch('/api/portfolio').then(r => r.json()),
+    fetch('/api/decisions').then(r => r.json()),
+    fetch('/api/alerts').then(r => r.json()),
+    fetch('/api/agentlog').then(r => r.json()),
+  ]);
+  const badge = $('modeBadge');
+  badge.textContent = status.mode === 'live' ? `● LIVE DATA (CoinGecko, ${status.plan})` : status.mode === 'sample' ? '● SAMPLE DATA' : '…';
+  badge.className = 'badge ' + (status.mode === 'live' ? 'live' : 'sample');
+  $('shockBadge').style.display = status.simulated ? '' : 'none';
+  $('scanInfo').textContent = `cycle ${status.cycle} · ${status.pools} pools · last scan ${status.fetchedAt || status.lastScan || '—'}`;
+
+  heldPools = new Set(pf.positions.map(p => p.poolAddress));
+  const s = pf.summary;
+  $('pfCards').innerHTML = [
+    ['Paper equity', money(s.equity)], ['Cash', money(s.cash)], ['Positions value', money(s.positionsValue)],
+    ['Total P&L', null], ['Realised', null], ['Unrealised', null],
+  ].map(([k, v], i) => {
+    const val = i === 3 ? pnl(s.totalPnl) + ` <span class="sub">(${s.totalPnlPct}%)</span>` : i === 4 ? pnl(s.realizedPnl) : i === 5 ? pnl(s.unrealizedPnl) : v;
+    return `<div class="card"><div class="k">${k}</div><div class="v">${val}</div></div>`;
+  }).join('');
+  $('posRows').innerHTML = pf.positions.length ? pf.positions.map(p => `<tr>
+    <td><b>${p.symbol}</b> <span class="sub">${p.pairName || ''}</span></td><td>${(p.openedAt || '').slice(0, 10)}</td>
+    <td>${price(p.entryPrice)}</td><td>${price(p.lastPrice)}</td><td>${Math.round(p.fraction * 100)}%</td>
+    <td>${money(p.value)}</td><td>${pnl(p.unrealizedPnl)}</td><td>${pnl(p.realizedPnl)}</td>
+    <td>${p.entryRisk} → <b>${p.lastRisk}</b></td></tr>`).join('')
+    : '<tr><td colspan="9">No open positions.</td></tr>';
+  $('closedList').innerHTML = pf.closed.length
+    ? '<span class="sub">Closed: </span>' + pf.closed.map(p => `<span class="chip">${p.symbol} · realised ${p.realizedPnl >= 0 ? '+' : '−'}$${Math.abs(p.realizedPnl).toFixed(2)} · exited ${(p.closedAt || '').slice(0, 10)}</span>`).join('') : '';
+
+  $('poolRows').innerHTML = pools.pools.map((p, i) => `<tr class="pool ${selected === p.poolAddress ? 'sel' : ''}" data-addr="${p.poolAddress}">
+    <td>${i + 1}</td><td><b>${p.symbol}</b> <span class="sub">${p.pairName || ''}</span> ${heldPools.has(p.poolAddress) ? '<span class="held">HELD</span>' : ''}</td>
+    <td>${price(p.priceUsd)}</td><td>${money(p.reserveUsd)}</td><td>${money(p.volumeUsd.h24)}</td>
+    <td>${p.reserveUsd ? (p.volumeUsd.h24 / p.reserveUsd).toFixed(2) + 'x' : 'n/a'}</td><td>${p.ageHours === null || p.ageHours === undefined ? 'n/a' : p.ageHours + 'h'}</td>
+    <td class="risk">${p.risk}</td><td><span class="band b-${p.band}">${p.band}</span></td></tr>`).join('')
+    || '<tr><td colspan="9">No pools yet.</td></tr>';
+  document.querySelectorAll('tr.pool').forEach(tr => tr.onclick = () => { selected = tr.dataset.addr; renderDetail(pools.pools); refreshSel(); });
+  if (selected) renderDetail(pools.pools);
+
+  $('watchlist').innerHTML = (status.watchlist || []).map(w => `<span class="chip">${w.symbol} · risk ${w.risk}</span>`).join('') || '<span class="sub">—</span>';
+  $('decisions').innerHTML = dec.length ? dec.map(d => `<div class="dec ${d.action}">
+    <span class="t">${d.action} ${d.symbol}</span> <span class="sub">[${d.rule}]</span> ${d.simulated ? '<span class="band b-EXTREME">SIMULATED</span>' : ''} <time>${d.at || ''}</time>
+    <div class="ev">${d.evidence || ''}</div><div class="ev">${d.execution || ''}</div></div>`).join('') : '<span class="sub">No decisions yet.</span>';
+  $('alerts').innerHTML = alerts.length ? alerts.map(a => `<div class="alert ${a.severity}">
+    <span class="t">${a.type} ${a.symbol}</span> ${a.held ? '<span class="held">HELD</span>' : ''} ${a.simulated ? '<span class="band b-EXTREME">SIMULATED</span>' : ''} <time>${a.at}</time>
+    <div class="ev">${a.evidence}</div></div>`).join('') : '<span class="sub">No alerts yet.</span>';
+  $('agentlog').innerHTML = log.map(e => `<div class="logline"><b>cycle ${e.cycle}</b> · ${e.mode}${e.simulated ? ' · SIMULATED SHOCK' : ''} · ${e.pools} pools · ${e.alerts} alerts · equity ${money(e.equity)}<br>${(e.lines || e.decisions || []).map(d => typeof d === 'string' ? d : '').filter(Boolean).join('<br>')}</div>`).join('');
+}
+function refreshSel() { document.querySelectorAll('tr.pool').forEach(tr => tr.classList.toggle('sel', tr.dataset.addr === selected)); }
+function renderDetail(pools) {
+  const p = pools.find(x => x.poolAddress === selected);
+  if (!p) { $('detail').innerHTML = '<span class="sub">Select a pool from the risk table.</span>'; return; }
+  $('detail').innerHTML = `<div style="font-size:17px"><b>${p.symbol}</b> <span class="sub">${p.pairName || ''}</span>
+    <span class="band b-${p.band}">${p.band}</span> ${heldPools.has(p.poolAddress) ? '<span class="held">HELD IN PAPER BOOK</span>' : ''}</div>
+    <div class="ev">pool ${p.poolAddress}<br>price ${price(p.priceUsd)} · reserve ${money(p.reserveUsd)} · 24h volume ${money(p.volumeUsd.h24)} · source: ${p.source}</div>
+    <div style="margin:12px 0 4px">Total risk <b style="font-size:18px">${p.risk}</b> / 100 <span class="sub">(higher = riskier)</span></div>
+    ${p.factors.map(f => `<div class="factor"><div class="lbl"><span>${f.label} <span class="sub">(weight ${f.weight})</span></span><b>${f.score}</b></div>
+      <div class="meter"><i style="width:${f.score}%"></i></div>
+      <div class="ev">${f.evidence}</div><div class="ev">${f.reason}</div></div>`).join('')}`;
+}
+async function scan(qs) {
+  for (const b of ['btnLive', 'btnSample', 'btnShock']) $(b).disabled = true;
+  $('scanInfo').textContent = 'running cycle…';
+  try { await fetch('/api/scan?' + qs, { method: 'POST' }); } finally {
+    for (const b of ['btnLive', 'btnSample', 'btnShock']) $(b).disabled = false;
+    refresh();
+  }
+}
+$('btnLive').onclick = () => scan('');
+$('btnSample').onclick = () => scan('sample=1');
+$('btnShock').onclick = () => scan('sample=1&shock=1');
+refresh();
+</script>
+</body>
+</html>
