@@ -19,6 +19,13 @@ update the paper book and realise paper P&L automatically.
 
 ---
 
+## Dashboard
+
+![PoolPilot dashboard — paper portfolio and pool risk table, live Analyst-plan data](screenshots/dashboard.png)
+
+*Live dashboard from an Analyst-plan run: the simulated $10,000 paper book marked to
+market, and the risk table for 60 scanned Solana pools, safest first.*
+
 ## Quick start
 
 Requirements: Node.js ≥ 20. **Zero npm dependencies** — nothing to install.
